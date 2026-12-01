@@ -14,8 +14,8 @@ def _format(results: list[dict]) -> str:
         title = item.get("title") or "(no title)"
         link = item.get("href") or item.get("url") or ""
         snippet = (item.get("body") or "")[:300]
-        meta = "|".join(p for p in (item.get("source"), item.get("date"))if p)
-        lines.append(f"{i}.title" + (f" ({meta})" if meta else ""))
+        meta = " | ".join(p for p in (item.get("source"), item.get("date"))if p)
+        lines.append(f"{i}. {title}" + (f" ({meta})" if meta else ""))
         lines.append(f" {link}")
         if snippet:
             lines.append(f" {snippet}")
