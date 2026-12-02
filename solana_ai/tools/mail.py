@@ -66,3 +66,65 @@ class GmailMailbox:
                     )
                 )
             return results
+
+    def fetch(self, uid: str) -> MailMessage | None:
+        with self._session() as imap:
+            _status, parts = imap.uid("FETCH", uid, "(BODY.PEEK[])")
+            if not parts or not isinstance(parts[0], tuple):
+                return None
+            msg = message_from_bytes(parts[0][1], policy=policy.default)
+            part = msg.get_body(preferencelist=("plain", "html"))
+            body = part.get_content() if part is not None else ""
+            if part is not None and part.get_content_type() == "text/html":
+                body = _html_to_text(body)
+            names = tuple(_clean(a.get_filename() or "unnamed", 100) for a in msg.iter_attachments())
+            return MailMessage(
+                uid=uid,
+                sender=_clean(msg.get("From", "")),
+                subject=_clean(msg.get("Subject", "")),
+                date=_clean(msg.get("Date", "")),
+                body=body,
+                attachments=names,
+            )
+
+def get_mailbox() -> GmailMailbox:
+    address, password = config.gmail_credentials()
+    return GmailMailbox(address, password)
+
+#Both tools are AUTO (read-only) but untrusted_output: email text can contain injected
+#instructions. Reading mail also sets the "tainted" flag, so any later fetch, search
+#or other risky action in the same turn asks for my approval.
+@registry.register(risk=Risk.AUTO, untrusted_output=True)
+def list_emails(count: int = 5) -> str:
+    """List the most recent emails in the inbox, newest first, as [id] date | sender | subject. Use read_email with an id to read one."""
+    count = max(1, min(count, 10))
+    try:
+        mails = get_mailbox().recent(count)
+    except RuntimeError as err:
+        return str(err) 
+    except (imaplib.IMAP4.error, OSError) as err:
+        return f"Could not reach Gmail ({type(err).__name__})."
+    if not mails:
+        return "The inbox is empty."
+    return "\n".join(f"[{m.uid}] { m.date} | {m.sender} | {m.subject}" for m in mails)
+
+@registry.register(risk=Risk.AUTO, untrusted_output=True)
+def read_email(email_id: str, max_chars: int = 4000) -> str:
+    """read one email by its id from list_emails. Returns the sender, subject, date, attachment names and body text."""
+    email_id = str(email_id).strip()
+    #The id ends up inside an IMAP command, so only digits are allowed through. Anything
+    # else(like "7 or ALL") could change what the command does.
+    if not email_id.isdigit():
+        return "Invalid email id. Use an id from list_emails."
+    try:
+        msg = get_mailbox().fetch(email_id)
+    except RuntimeError as err:
+        return str(err)
+    except (imaplib.IMAP4.error, OSError) as err:
+        return f"Could not reach Gmail ({type(err).__name__})."
+    if msg is None:
+        return "No email with that id."
+    header = f"From: {msg.sender}\nSubject: {msg.subject}\nDate: {msg.date}"
+    if msg.attachments:
+        header += f"\nAttachments: {', '.join(msg.attachments)} (not opened)"
+    return f"{header}\n\n{msg.body[:max_chars]}"
