@@ -39,3 +39,11 @@ def allowed_roots() -> list[Path]:
 def notes_dir() -> Path:
     raw = os.getenv("SOLANA_NOTES_DIR")
     return Path(raw).expanduser() if raw else Path.home() / "SolanaNotes"
+
+def gmail_credentials() -> tuple[str, str]:
+    address = os.getenv("GMAIL_ADDRESS")
+    password = os.getenv("GMAIL_APP_PASSWORD")
+    if not address or not password:
+        raise RuntimeError("Gmail is not configured. Set GMAIL_ADDRESS and GMAIL_APP_PASSWORD in .env.")
+    return address, password
+    
