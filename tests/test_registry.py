@@ -18,7 +18,7 @@ def test_save_note_must_stay_confirm():
     assert registry.get("save_note").risk is Risk.CONFIRM
 
 def test_tools_that_return_outside_content_are_flagged():
-    for name in ("read_file", "list_dir", "fetch_url", "search_web", "search_news"):
+    for name in ("read_file", "list_dir", "fetch_url", "search_web", "search_news", "list_emails", "read_email"):
         assert registry.get(name).untrusted_output, name
     for name in ("fetch_url", "search_web", "search_news"):
         assert registry.get(name).confirm_if_tainted, name
