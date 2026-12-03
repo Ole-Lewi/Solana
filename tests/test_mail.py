@@ -23,7 +23,7 @@ def test_read_email_rejects_ids_that_are_not_digits(monkeypatch):
     monkeypatch.setattr(mail, "get_mailbox", lambda: FakeMailbox())
     assert "Invalid email id" in read_email("7 or OR ALL")
 
-def test_unkown_id(monkeypatch):
+def test_unknown_id(monkeypatch):
     monkeypatch.setattr(mail, "get_mailbox", lambda: FakeMailbox())
     assert "No email" in read_email("999")
 

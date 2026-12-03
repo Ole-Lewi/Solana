@@ -14,6 +14,9 @@ class MailSummary:
     sender: str
     subject: str
     date: str
+    unread: bool = False
+    bulk: bool = False           #newsletter or mass-mailing list
+    authenticated: bool = False  #Gmail's own check says the sender is who they claim to be. Not a guarantee, but better than nothing.
 
 @dataclass(frozen=True)
 class MailMessage(MailSummary):
@@ -29,6 +32,29 @@ def _html_to_text(html: str) -> str:
     #Crude on purpose: drop scripts/styles, then all tags. Good enough for summaries.
     html = re.sub(r"(?is)<(script | style).*?>.*?</\1>", " ", html)
     return " ".join(re.sub(r"(?s)<[^>]+>", " ", html).split())
+
+_HEADERS = "FROM SUBJECT DATE LIST-UNSUBSCRIBE PRECEDENCE AUTHENTICATION-RESULTS"
+
+def _is_bulk(msg) -> bool:
+    return msg.get("List-Unsubscribe") is not None or str(msg.get("Precedence", "")).lower() in {"bulk", "list", "junk"}
+
+def _is_authenticated(msg) -> bool:
+    #Trust only the verdict written by Gmail itself, not the sender's own claim. The header looks like:
+    #A hostile sender can add a fake Authentication-Results header of their own, so this is a 
+    #reasonable filter and not a guarantee. Treat it as one signal among several.
+    for header in msg.get_all("Authentication-Results", []):
+        text = str(header).strip().lower()
+        if text.startswith("mx.google.com;") and "dmarc=pass" in text:
+            return True
+    return False
+
+def _flags(parts) -> bytes:
+    #The server's own metadata lives in the non-literal pieces of the  reply. Never search
+    #the email text itself: a hostile header could fake a flag. The flags are in the first non-literal part.
+    meta = b" ".join(p[0] if isinstance(p, tuple) else p for p in parts if p)
+    found = re.search(rb"FLAGS \(([^)]*)\)", meta)
+    return found.group(1) if found else b""
+
 
 class GmailMailbox:
     """A thin wrapper around IMAP. Tools talk to this class, so tests can swap in a fake."""

@@ -46,4 +46,10 @@ def gmail_credentials() -> tuple[str, str]:
     if not address or not password:
         raise RuntimeError("Gmail is not configured. Set GMAIL_ADDRESS and GMAIL_APP_PASSWORD in .env.")
     return address, password
+
+def vip_senders() -> set[str]:
+    #Comma-separated full addresses or whole domains (starting with @), e.g
+    #SOLANA_VIP_SENDERS=boss@work.com, @school.edu
+    raw = os.getenv("SOLANA_VIP_SENDERS", "")
+    return {item.strip().lower() for item  in raw.split(",") if item.strip()}
     
