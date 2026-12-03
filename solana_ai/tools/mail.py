@@ -89,6 +89,9 @@ class GmailMailbox:
                         sender=_clean(msg.get("From", "")),
                         subject=_clean(msg.get("Subject", "")),
                         date=_clean(msg.get("Date", "")),
+                        unread=b"\\Seen" not in _flags(parts),
+                        bulk=_is_bulk(msg),
+                        authenticated=_is_authenticated(msg),
                     )
                 )
             return results

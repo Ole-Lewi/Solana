@@ -7,6 +7,11 @@ from solana_ai.llm import LLMClient
 from solana_ai.permissions import PermissionGate
 from solana_ai.tools import registry
 
+BRIEF_PROMPT = (
+    "Give me my email brief: call triage_inbox, read the top 7 emails, then summarise what "
+    "needs my attention in at most 8 short lines. Say which ones look suspicious or automated."
+)
+
 def ask_yes_no(prompt: str) -> bool:
     print(f"\n[approval needed] {prompt}")
     return input(" Allow? [y/N]").strip().lower() in {"y", "yes"}
@@ -37,6 +42,8 @@ def main() -> None:
             history = []
             print("Conversation cleared.")
             continue
+        if text == "/brief":
+            text = BRIEF_PROMPT #swapped in then handled like any normal message below
         try:
             reply, history = agent.run_turn(history, text)
         except RuntimeError as err:
