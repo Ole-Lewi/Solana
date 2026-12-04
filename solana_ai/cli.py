@@ -46,6 +46,10 @@ def main() -> None:
             text = BRIEF_PROMPT #swapped in then handled like any normal message below
         try:
             reply, history = agent.run_turn(history, text)
+        except KeyboardInterrupt:
+            #Cancels this turn only. History is untouched, because run_turn never returned.
+            print("\nsolana> Cancelled.")
+            continue
         except RuntimeError as err:
             print (f"solana> I can't reach any model right now ({err}).")
             continue

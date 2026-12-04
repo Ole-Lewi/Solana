@@ -1,11 +1,14 @@
 import json
 import logging
+import time
 
 from solana_ai.llm import LLMClient
 from solana_ai.registry import ToolRegistry
 from solana_ai.permissions import PermissionGate, wrap_untrusted
+from solana_ai.timeouts import call_with_timeout
 
-MAX_TOOL_OUTPUT_CHARS = 6000
+MAX_TOOL_OUTPUT_CHARS = 4500
+TURN_BUDGET_SECONDS = 120
 
 log = logging.getLogger(__name__)
 
@@ -53,7 +56,10 @@ class SolanaAgent:
         self.gate.reset_turn()
         messages = [*trim_history(history), {"role": "user", "content": user_text}]
 
+        deadline = time.monotonic() + TURN_BUDGET_SECONDS
         for _ in range(self.max_rounds):
+            if time.monotonic() >= deadline:
+                return "That is taking too long, so I stopped. Try again?", messages
             full = [{"role": "system", "content": SYSTEM_PROMPT}, *messages]
             reply = self.llm.chat(full, self.tools.schemas())
             messages.append(reply)
@@ -62,11 +68,14 @@ class SolanaAgent:
             if not calls:
                 return reply["content"], messages
 
-            for call in calls:
-                result = self._run_tool(call)
-                messages.append(
-                    {"role": "tool", "tool_call_id": call["id"], "content": result}
-                )
+            for i, call in enumerate(calls):
+                if i >= self.max_rounds:
+                    #Every call id MUST still get a tool message, or the API rejects the
+                    #conversation (the pairing rule ) so skipped calls get a reply too.
+                    result = "Skipped: too many tool calls in one turn. Ask again for a fewer."
+                else:
+                    result = self._run_tool(call)
+                messages.append({"role": "tool", "content": result, "tool_call_id": call["id"]})
 
         return "I got stuck going back and forth with my tools, so I stopped.", messages
 
@@ -89,9 +98,13 @@ class SolanaAgent:
         print(f" [tool] {name}")
         log.info("args=%s", args)
         try:
-            output = str(tool.fn(**args))
+            output = str(call_with_timeout(tool.fn, args, TURN_BUDGET_SECONDS))
         except PermissionError as err:
             return f"Blocked: {err}"
+        except TimeoutError:
+            #Must come before the generic handler. A timed-out tool may still finish in
+            #the background, so tell the model it is unknown, not that it failed. Otherwise the model may try to repeat it.
+            return f"Tool error: {name} took too long to run."
         except Exception as err:
             return f"Tool error: {type(err).__name__}: {err}"
 

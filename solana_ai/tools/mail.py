@@ -66,7 +66,9 @@ class GmailMailbox:
 
     @contextmanager
     def _session(self) -> Iterator[imaplib.IMAP4_SSL]:
-        with imaplib.IMAP4_SSL(self.HOST) as imap:
+        #timeout makes a stalled connection raise TimeoutError instead of hanging forever. The context manager logs in, yields the session, then logs out.
+        #TimeoutError is an OSError, which list_emails and read_email catch and report as "Could not reach Gmail".
+        with imaplib.IMAP4_SSL(self.HOST, timeout=20) as imap:
             imap.login(self._address, self._password)
             #readonly=True: the server itself refuses any change to the mailbox.
             imap.select("INBOX", readonly=True)
@@ -138,7 +140,7 @@ def list_emails(count: int = 5) -> str:
     return "\n".join(f"[{m.uid}] { m.date} | {m.sender} | {m.subject}" for m in mails)
 
 @registry.register(risk=Risk.AUTO, untrusted_output=True)
-def read_email(email_id: str, max_chars: int = 4000) -> str:
+def read_email(email_id: str, max_chars: int = 1000) -> str:
     """read one email by its id from list_emails. Returns the sender, subject, date, attachment names and body text."""
     email_id = str(email_id).strip()
     #The id ends up inside an IMAP command, so only digits are allowed through. Anything

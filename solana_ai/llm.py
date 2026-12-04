@@ -40,7 +40,7 @@ def _to_message(msg: Any) -> dict:
 class LLMClient:
     def __init__(self, providers: list[ProviderConfig]):
         self._clients = [
-            (p, OpenAI(base_url=p.base_url, api_key=p.api_key, timeout=60, max_retries=0))
+            (p, OpenAI(base_url=p.base_url, api_key=p.api_key, timeout=30, max_retries=2))
             for p in providers
         ]
 
@@ -57,4 +57,4 @@ class LLMClient:
             except SWITCH_PROVIDER as err:
                 last_error = err
                 log.warning("Provider %s failed (%s); trying next.", provider.name, type(err).__name__)
-        raise RuntimeError("All LLM providers failed.") from last_error
+        raise RuntimeError(f"All LLM providers failed(last error: {type(last_error).__name__}).") from last_error
