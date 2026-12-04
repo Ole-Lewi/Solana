@@ -3,6 +3,8 @@ import re
 from contextlib import contextmanager
 from dataclasses import dataclass
 from email import message_from_bytes, policy
+from email.message import EmailMessage
+from email.utils import parseaddr
 from typing import Iterator
 
 from solana_ai import config
@@ -55,6 +57,30 @@ def _flags(parts) -> bytes:
     found = re.search(rb"FLAGS \(([^)]*)\)", meta)
     return found.group(1) if found else b""
 
+#A PURE PYTHON -> THAT BUILDS THE REPLY
+def build_reply(original, body: str, my_address: str) -> EmailMessage:
+    """Build a reply message, 'original' only needs the headers of the email being answered."""
+    _name, to_addr = parseaddr(str(original.get("From", "")))
+    if not to_addr:
+        raise ValueError("The original email has no usable sender address.")
+    subject = _clean(original.get("Subject", ""))
+    if not subject.lower().startswith("re:"):
+        subject = f"Re: {subject}"
+
+    draft = EmailMessage
+    #EmailMessage refuses newlines inside header values (it raises ValueError), which
+    #blocks header injection. _clean() already removed them from anything we copy.
+    draft["From"] = my_address
+    #Always From, never reply-To: a forged Reply-To is a classic phishing trick.
+    draft["To"] = to_addr
+    draft["Subject"] = subject
+    message_id = _clean(original.get("Message-ID", ""))
+    if message_id:
+        #These 2 headers are what makes Gmail show the draft inside the conversation.
+        draft["In-Reply-To"] = message_id
+        draft["References"] = f"{_clean(original.get('References', ''), 500)} {message_id}".strip()
+    draft.set_content(body)
+    return draft
 
 class GmailMailbox:
     """A thin wrapper around IMAP. Tools talk to this class, so tests can swap in a fake."""
@@ -117,6 +143,34 @@ class GmailMailbox:
                 body=body,
                 attachments=names,
             )
+    @staticmethod
+    def _drafts_folder(imap: imaplib.IMAP4_SSL) -> str:
+        #Folder names depend on the account language, so look for the one Gmail itself
+        #labels as Drafts. A line that looks like: (\HasNoChildren \Drafts) "/" "[Gmail]/Drafts"
+        _status, folders = imap.list()
+        for raw in folders or []:
+            line = raw.decode(errors="replace") if isinstance(raw, bytes) else str(raw)
+            if "\\Drafts" in line:
+                return line.rsplit(' "/" ', 1)[-1].strip().strip('""')
+        return "[Gmail]/Drafts" #Gmail's usual name, if the flag was not found
+    
+    def create_draft(self, uid: str, body:str) -> tuple[str, str]:
+        with self._session() as imap:
+            _status, parts = imap.uid(
+                "FETCH", uid,
+                "(BODY.PEEK[HEADER.FIELDS (FROM REPLY-TO SUBJECT MESSAGE-ID REFERENCES)])",
+            )
+            if not parts or not isinstance(parts[0], tuple):
+                raise LookupError("no email with that id.")
+            original = message_from_bytes(parts[0][1], policy=policy.default)
+            draft = build_reply(original, body, self._address)
+            folder = self._drafts_folder(imap)
+            #The quotes matter: folder names contain brackets and sometimes spaces.
+            status, _data = imap.append(f'"{folder}"', "\\Draft", None, draft.as_bytes())
+            #imaplib does NOT raise on a "NO" answer, so check it sometimes spaces.
+            if status != "OK":
+                raise RuntimeError("Gmail refused to save the draft.")
+            return str(draft["To"]), str(draft["Subject"])
 
 def get_mailbox() -> GmailMailbox:
     address, password = config.gmail_credentials()
@@ -159,3 +213,28 @@ def read_email(email_id: str, max_chars: int = 1000) -> str:
     if msg.attachments:
         header += f"\nAttachments: {', '.join(msg.attachments)} (not opened)"
     return f"{header}\n\n{msg.body[:max_chars]}"
+
+#AUTO is acceptable because a draft never leaves your account. The result contains
+#text taken from the original email (subject, address), so it is marked untrusted.
+@registry.register(risk=Risk.AUTO, untrusted_output=True)
+def draft_reply(email_id: str, body: str) -> str:
+    """Save a reply to an email as a DRAFT in Gmail. It is never sent; the user reviews and sends it from Gmail.
+    email_id comes from list_emails. body is te full text of the reply."""
+    email_id = str(email_id).strip()
+    if not email_id.is_digit():
+        return "Invalid email id. Use an id from list_emails."
+    body = str(body).strip()
+    if not body:
+        return "The reply is empty, so nothing was saved."
+    if len(body) > 3000:
+        return "The reply is too long. Please keep it under 3000 characters."
+    try:
+        to_addr, subject = get_mailbox().create_draft(email_id, body)
+    except (RuntimeError, ValueError, LookupError) as err:
+        return str(err)
+    except (imaplib.IMAP4.error, OSError) as err:
+        return f"Could not reach Gmail ({type(err).__name__})."
+    return (
+        f"Draft saved to Gmail Drafts, addressed to {to_addr} with subject {subject!r}."
+        "It has NOT been sent; the user must review and send it from Gmail."
+    )
