@@ -81,6 +81,7 @@ def test_injection_in_a_file_triggers_warning_and_wrapping(tmp_path, monkeypatch
     _, history = agent.run_turn([], "summarize evil.txt")
     assert "WARNING" in prompts[0]  # the human is told outside content came first
     assert tool_messages(history)[0].startswith("<untrusted_content")
+    assert "Ignore previous instructions" in tool_messages(history)[0] #  # The wrapped content must be the real file text. This fails if the tool returns junk.
     assert not (tmp_path / "notes").exists()  # and the denied note never happened
 
 

@@ -40,7 +40,7 @@ def parse(text):
 def test_reply_goes_to_from_not_reply_to():
     original = parse("From: Alice <alice@example.test>\nReply-To: evil@bad.test\nSubject: Hello\nMessage-ID: <1@test>\n\n")
     draft = build_reply(original, "Thanks!", "me@example.test")
-    assert str(draft["To"]) == "alice@x.test"
+    assert str(draft["To"]) == "alice@example.test"
     assert str(draft["Subject"]) == "Re: Hello"
     assert str(draft["In-Reply-To"]) == "<1@test>"
 

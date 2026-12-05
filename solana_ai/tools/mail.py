@@ -67,7 +67,7 @@ def build_reply(original, body: str, my_address: str) -> EmailMessage:
     if not subject.lower().startswith("re:"):
         subject = f"Re: {subject}"
 
-    draft = EmailMessage
+    draft = EmailMessage()
     #EmailMessage refuses newlines inside header values (it raises ValueError), which
     #blocks header injection. _clean() already removed them from anything we copy.
     draft["From"] = my_address
@@ -219,9 +219,9 @@ def read_email(email_id: str, max_chars: int = 1000) -> str:
 @registry.register(risk=Risk.AUTO, untrusted_output=True)
 def draft_reply(email_id: str, body: str) -> str:
     """Save a reply to an email as a DRAFT in Gmail. It is never sent; the user reviews and sends it from Gmail.
-    email_id comes from list_emails. body is te full text of the reply."""
+    email_id comes from list_emails. body is the full text of the reply."""
     email_id = str(email_id).strip()
-    if not email_id.is_digit():
+    if not email_id.isdigit():
         return "Invalid email id. Use an id from list_emails."
     body = str(body).strip()
     if not body:
