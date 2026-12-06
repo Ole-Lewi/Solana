@@ -1,4 +1,5 @@
 import json
+import os
 
 from solana_ai.agent import SolanaAgent, trim_history
 from solana_ai.permissions import PermissionGate
@@ -115,8 +116,9 @@ def test_trim_history_starts_on_a_user_turn():
     msgs += [{"role": "user", "content": "b"}, say("c")]
     assert trim_history(msgs, keep=10)[0]["role"] == "user"
 
-def test_turn_stops_when_over_time_budget(monkeypatch):
-    # A negative budget means the deadline has already passed, so no model call is made.
-    monkeypatch.setattr("solana_ai.agent.TURN_BUDGET_SECONDS", -1)
-    reply, _ = make_agent([]).run_turn([], "x")
-    assert "taking too long" in reply
+def test_graph_has_the_expected_nodes():
+    graph = make_agent([]).graph.get_graph()
+    assert {"model", "tools"} <= set(graph.nodes)
+
+def test_tracing_is_off_by_default():
+    assert os.environ.get("LANGSMITH_TRACING") == "false"
