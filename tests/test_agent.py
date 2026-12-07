@@ -4,6 +4,7 @@ import os
 from solana_ai.agent import SolanaAgent, trim_history
 from solana_ai.permissions import PermissionGate
 from solana_ai.registry import registry
+from langgraph.types import Command
 
 
 class FakeLLM:
@@ -122,3 +123,59 @@ def test_graph_has_the_expected_nodes():
 
 def test_tracing_is_off_by_default():
     assert os.environ.get("LANGSMITH_TRACING") == "false"
+
+def test_calls_over_the_cap_are_skipped_but_still_answered():
+    five = {
+        "role": "assistant",
+        "content": "",
+        "tool_calls": [
+            {"id": f"c{i}", "type": "function", "function": {"name": "get_time", "arguments": "{}"}}
+            for i in range(5)
+        ],
+    }
+    _, history = make_agent([five, say("done")]).run_turn([], "x")
+    answers = tool_messages(history)
+    # Every call id must get a reply, or the API rejects the next request.
+    assert len(answers) == 5
+    assert sum("Skipped" in a for a in answers) == 2
+
+def test_graph_pauses_for_approval_and_resumes(tmp_path, monkeypatch):
+    monkeypatch.setenv("SOLANA_NOTES_DIR", str(tmp_path))
+    agent = make_agent([call("save_note", {"title": "Plan", "content": "ship it"}, "c1"), say("saved")])
+    config = {"configurable": {"thread_id": "t1"}, "recursion_limit": 20}
+
+    result = agent.graph.invoke({"messages": [{"role": "user", "content": "save a note"}]}, config)
+    pending = result["__interrupt__"][0].value
+    assert pending[0]["id"] == "c1" and "save_note" in pending[0]["prompt"]
+    assert list(tmp_path.iterdir()) == [] #paused: nothing has run yet
+
+    result = agent.graph.invoke(Command(resume={"c1": True}), config)
+    assert (tmp_path / "plan.txt").exists()
+    assert result["messages"][-1]["content"] == "saved"
+
+def test_unexpected_resume_value_counts_as_no(tmp_path, monkeypatch):
+    monkeypatch.setenv("SOLANA_NOTES_DIR", str(tmp_path))
+    agent = make_agent([call("save_note", {"title": "x", "content": "y"}, "c1"), say("ok")])
+    config = {"configurable": {"thread_id": "t2"}, "recursion_limit": 20}
+    agent.graph.invoke({"messages": [{"role": "user", "content": "go"}]}, config)
+    agent.graph.invoke(Command(resume=True), config) 
+    assert list(tmp_path.iterdir()) == [] #fail closed: nothing was written
+
+def test_taint_from_an_earlier_call_in_the_same_step(tmp_path, monkeypatch):
+    monkeypatch.setenv("SOLANA_ALLOWED_ROOTS", str(tmp_path))
+    monkeypatch.setenv("SOLANA_NOTES_DIR", str(tmp_path / "notes"))
+    f = tmp_path / "a.txt"
+    f.write_text("hello", encoding="utf-8")
+    both = {
+        "role": "assistant",
+        "content": "",
+        "tool_calls": [
+            {"id": "c1", "type": "function", "function":{"name": "read_file", "arguments": json.dumps({"path": str(f)})}},
+            {"id": "c2", "type": "function", "function": {"name": "save_note", "arguments": json.dumps({"title": "x", "content": "y"})}},
+        ],
+    }
+    prompts = []
+    agent = make_agent([both, say("done")], confirm=lambda p: prompts.append(p) or False)
+    agent.run_turn([], "x")
+    # read_file has not run yet when the gate decides, but the warning must still appear.
+    assert "WARNING" in prompts[0]

@@ -8,8 +8,9 @@ from solana_ai.permissions import PermissionGate
 from solana_ai.tools import registry
 
 BRIEF_PROMPT = (
-    "Give me my email brief: call triage_inbox, read the top 7 emails, then summarise what "
-    "needs my attention in at most 8 short lines. Say which ones look suspicious or automated."
+    "Give me my email brief: call triage_inbox, then read exactly the top 3 emails in one "
+    "step (no more than 3), then summarise what needs my attention in at most 5 short lines. "
+    "Say which ones look suspicious or automated."
 )
 
 def ask_yes_no(prompt: str) -> bool:
