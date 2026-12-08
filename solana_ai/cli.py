@@ -31,7 +31,8 @@ def main() -> None:
         memory=store,
     )
     history: list[dict] = []
-    print("Solana is ready. /reset clears the conversation, /quit exits.")
+    print("Solana is ready. /reset clears the conversation, /memories lists notes, "
+      "/forget removes them, /quit exits.")
 
     while True:
         try:
