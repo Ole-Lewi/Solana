@@ -53,3 +53,7 @@ def vip_senders() -> set[str]:
     raw = os.getenv("SOLANA_VIP_SENDERS", "")
     return {item.strip().lower() for item  in raw.split(",") if item.strip()}
     
+def memory_path() -> Path:
+    #Outside the repo on purpose: private data must never be commited to git.
+    raw = os.getenv("SOLANA_MEMORY_PATH")
+    return Path(raw).expanduser() if raw else Path.home() / ".solana" / "memory.db"
