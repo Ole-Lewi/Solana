@@ -64,8 +64,6 @@ def main() -> None:
             else: 
                 print("Usage: /forget <id> or /forget all")
             continue
-
-        
         if text == "/brief":
             text = BRIEF_PROMPT #swapped in then handled like any normal message below
         try:
