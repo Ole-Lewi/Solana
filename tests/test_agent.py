@@ -201,7 +201,10 @@ def test_relevant_notes_reach_the_system_prompt(tmp_path):
     llm = RecordingLLM([say("ok"), say("ok")])
     agent = agent_with_memory(llm, store)
     agent.run_turn([], "what colour do I like? teal?")
-    assert "<saved_notes>" not in llm.seen[1][0]["content"]
+    assert "Lynne likes teal" in llm.seen[0][0]["content"]
+    agent.run_turn([], "unrelated question about databases.")
+    assert "Lynne likes teal" not in llm.seen[1][0]["content"]
+    assert "Notes the user asked you to remember" not in llm.seen[1][0]["content"]
 
 def test_a_poisoned_file_cannot_save_a_memory_silently(tmp_path, monkeypatch):
     monkeypatch.setenv("SOLANA_ALLOWED_ROOTS", str(tmp_path))
