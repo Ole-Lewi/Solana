@@ -8,6 +8,9 @@ from solana_ai.llm import LLMClient
 from solana_ai.permissions import PermissionGate
 from solana_ai.tools import registry
 from solana_ai.memory import MemoryStore
+from solana_ai.voice import Voice
+
+voice = Voice()
 
 BRIEF_PROMPT = (
     "Give me my email brief: call triage_inbox, then read exactly the top 3 emails in one "
@@ -55,6 +58,10 @@ def main() -> None:
             for m in notes:
                 print(f"[{m.id}] {m.created} {m.text}")
             continue
+        if text == "/voice":
+            voice.speak_replies = not voice.speak_replies
+            print("Spoken replies:", "on" if voice.speak_replies else "off")
+            continue
         if text.startswith("/forget"):
             arg = text[len("/forget"):].strip()
             if arg == "all":
@@ -67,6 +74,18 @@ def main() -> None:
             continue
         if text == "/brief":
             text = BRIEF_PROMPT #swapped in then handled like any normal message below
+        if text == "/talk":
+            try:
+                heard = voice.listen()
+            except KeyboardInterrupt:
+                print("\nCancelled.")
+                continue
+            if not heard:
+                continue
+            print(f"you (voice)> {heard}")
+            # Goes straight to the agent from here. It is never re-checked as a /command,
+            # so a misheard "/forget all" won't delete shit.
+            text = heard       
         try:
             reply, history = agent.run_turn(history, text)
         except KeyboardInterrupt:
@@ -77,3 +96,5 @@ def main() -> None:
             print (f"solana> I can't reach any model right now ({err}).")
             continue
         print(f"\nsolana> {reply}")
+        if voice.speak_replies:
+            voice.say(reply)
