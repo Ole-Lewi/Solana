@@ -1,4 +1,5 @@
 import re
+import os
 
 from solana_ai import config
 
@@ -61,18 +62,31 @@ class Voice:
         if problem:
             print(f"  {problem}")
             return None
-        return self._transcribe(audio) or None
+
+        peak = float(abs(audio).max())
+        if os.getenv("SOLANA_DEBUG"):
+            print(f"   (heard {audio.size / SAMPLE_RATE:.1f}s of audio, peak level {peak:.3f})")
+        if peak < 0.5:
+            #Quiet microphones confuse the speech detector, so raise the level (gain is capped).
+            audio = audio * min(0.5 / peak, 20.0)
+
+        text = self._transcribe(audio)
+        if not text:
+            #Never fail silently: an empty result looks exactly like "nothing happened".
+            print("  I couldn't make out any speech. Try again a little closer to the microphone.")
+            return None
+        return text
 
     def _transcribe(self, audio) -> str:
         from faster_whisper import WhisperModel
 
         if self._model is None:
             print(" (loading the speech model; the first run downloads it, so you need internet once)")
-            self._model = WhisperModel(config.whisper_model(), device="cpu", compute_type="int8")
+            self._model = WhisperModel(config.whisper_mode(), device="cpu", compute_type="int8")
             # beam_size=1 is faster on a modest CPU. vad_filter skips silence; if it raises an
             # onnxruntime error on your machine, set it to False.
             segments, _info = self._model.transcribe(
-                audio, language=config.voice_language(), beam_size=1, vad_filter=True
+                audio, language=config.voice_language(), beam_size=1, vad_filter=config.voice_vad()
             )
             #segments is a lazy generator: the real work happens while we loop over it.
             return " ".join(s.text.strip() for s in segments).strip()

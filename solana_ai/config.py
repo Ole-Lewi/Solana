@@ -65,3 +65,7 @@ def whisper_mode() -> str:
 def voice_language() -> str | None:
     lang = os.getenv("SOLANA_VOICE_LANG", "en")
     return None if lang.lower() == "auto" else lang # None lets Whisper detect the language
+
+def voice_vad() -> bool:
+    # "0" turns off the speech detector (vad_filter). Useful when it drops quiet speech.
+    return os.getenv("SOLANA_VOICE_VAD", "1") != "0"
