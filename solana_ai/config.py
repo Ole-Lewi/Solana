@@ -58,7 +58,7 @@ def memory_path() -> Path:
     raw = os.getenv("SOLANA_MEMORY_PATH")
     return Path(raw).expanduser() if raw else Path.home() / ".solana" / "memory.db"
 
-def whisper_mode() -> str:
+def whisper_model() -> str:
     # "tiny" is lighter and faster; "base" is more accurate. Switch via .env if your laptop struggles.
     return os.getenv("SOLANA_WHISPER_MODEL", "base")
 

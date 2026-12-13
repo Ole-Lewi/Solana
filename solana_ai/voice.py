@@ -66,9 +66,6 @@ class Voice:
         peak = float(abs(audio).max())
         if os.getenv("SOLANA_DEBUG"):
             print(f"   (heard {audio.size / SAMPLE_RATE:.1f}s of audio, peak level {peak:.3f})")
-        if peak < 0.5:
-            #Quiet microphones confuse the speech detector, so raise the level (gain is capped).
-            audio = audio * min(0.5 / peak, 20.0)
 
         text = self._transcribe(audio)
         if not text:
@@ -82,7 +79,7 @@ class Voice:
 
         if self._model is None:
             print(" (loading the speech model; the first run downloads it, so you need internet once)")
-            self._model = WhisperModel(config.whisper_mode(), device="cpu", compute_type="int8")
+            self._model = WhisperModel(config.whisper_model(), device="cpu", compute_type="int8")
             # beam_size=1 is faster on a modest CPU. vad_filter skips silence; if it raises an
             # onnxruntime error on your machine, set it to False.
             segments, _info = self._model.transcribe(
