@@ -82,11 +82,14 @@ class Voice:
             self._model = WhisperModel(config.whisper_model(), device="cpu", compute_type="int8")
             # beam_size=1 is faster on a modest CPU. vad_filter skips silence; if it raises an
             # onnxruntime error on your machine, set it to False.
-            segments, _info = self._model.transcribe(
-                audio, language=config.voice_language(), beam_size=1, vad_filter=config.voice_vad()
-            )
-            #segments is a lazy generator: the real work happens while we loop over it.
-            return " ".join(s.text.strip() for s in segments).strip()
+        print(f" [debug] transcribing: shape={audio.shape} dtype={audio.dtype}")
+        segments, _info = self._model.transcribe(
+            audio, language=config.voice_language(), beam_size=1, vad_filter=config.voice_vad()
+        )
+        found = list(segments)
+        print(f" [debug] segments={len(found)} language={_info.language}")
+        #segments is a lazy generator: the real work happens while we loop over it.
+        return " ".join(s.text.strip() for s in segments).strip()
 
     # Mouth
     def say(self, text: str) -> None:
